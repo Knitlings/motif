@@ -202,4 +202,89 @@ test.describe('Mirror drawing', () => {
     await drag(page, 1, [2, 3]);
     expect(await pattern(page)).toBe('011110/000000');
   });
+
+  test('an erasing stroke leaves its own mirror images alone', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'A drag scrolls on a touch screen');
+    await paint(page, 0, 1);
+    await paint(page, 0, 4);
+    await toggle(page).check();
+    await drag(page, 0, [1, 2, 3, 4]);
+    expect(await pattern(page)).toBe('001100/000000');
+  });
+
+  test('Shift pressed during a stroke erases the mirror image too', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'A drag scrolls on a touch screen');
+    await toggle(page).check();
+    const canvas = page.locator('#editCanvas');
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    const go = async (col) => {
+      const at = await square(page, 0, col, 6, 2);
+      await page.mouse.move(box.x + at.x, box.y + at.y);
+    };
+    await go(2);
+    await page.mouse.down();
+    await page.keyboard.down('Shift');
+    await go(3);
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    expect(await pattern(page)).toBe('000000/000000');
+  });
+
+  for (const back of ['undo', 'growing again', 'growing again after a reload']) {
+    for (const [side, shrink, grow, key, start, edge] of [
+      ['right', 'ArrowLeft', 'ArrowRight', 'End', 'On stitch 1', 'On stitch 1'],
+      ['left', 'ArrowRight', 'ArrowLeft', 'Home', 'On stitch 6', 'On stitch 5'],
+    ]) {
+      test(`the line comes back to stitches taken from the ${side}, by ${back}`, async ({ page }) => {
+        await toggle(page).check();
+        await line(page).press(key);
+        await expect(line(page)).toHaveAttribute('aria-valuetext', start);
+        await grip(page, side).press(shrink);
+        await expect(line(page)).toHaveAttribute('aria-valuetext', edge);
+        if (back === 'undo') {
+          await page.locator('#undoBtn').click();
+        } else {
+          if (back.endsWith('reload')) {
+            await page.reload();
+            await page.waitForSelector('#key .key-swatch');
+          }
+          await grip(page, side).press(grow);
+        }
+        await expect(line(page)).toHaveAttribute('aria-valuetext', start);
+      });
+    }
+  }
+
+  for (const mirror of ['on', 'off']) {
+    test(`undoing an import brings the line back, with the mirror ${mirror}`, async ({ page }) => {
+      await toggle(page).check();
+      await line(page).press('ArrowLeft');
+      if (mirror === 'off') await toggle(page).uncheck();
+      await page.locator('#navbarImportJsonInput').setInputFiles({
+        name: 'wide.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({
+          version: 1,
+          grid: { width: 31, height: 2, aspectRatio: 1, cells: [Array(31).fill(0), Array(31).fill(0)] },
+          colors: { background: '#ffffff', pattern: ['#000000'] },
+        })),
+      });
+      await expect(page.locator('#gridWidthDisplay')).toHaveValue('31');
+      await toggle(page).check();
+      await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 16');
+      await page.locator('#undoBtn').click();
+      await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 4');
+      await page.locator('#redoBtn').click();
+      await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 16');
+    });
+  }
+
+  test('undo and redo are saved', async ({ page }) => {
+    await paint(page, 0, 1);
+    await page.locator('#undoBtn').click();
+    expect(await pattern(page)).toBe('000000/000000');
+    await page.locator('#redoBtn').click();
+    expect(await pattern(page)).toBe('010000/000000');
+  });
 });

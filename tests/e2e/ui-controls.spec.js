@@ -435,15 +435,16 @@ test.describe('Pattern with Context Visual Selection', () => {
     await expect(repeatXDisplay).toHaveValue('3');
   });
 
-  test('should show form inputs for large patterns', async ({ page }) => {
+  test('should show form inputs for large patterns', async ({ page, isMobile }) => {
     // Change grid to large size (>= 53 would force max repeat < 3)
     const widthDisplay = page.locator('#gridWidthDisplay');
     await widthDisplay.click();
     await widthDisplay.fill('60');
     await widthDisplay.press('Enter');
 
-    // Open download modal (by keyboard: on a panned phone page Playwright aims its click wrong)
-    await page.locator('#downloadBtn').press('Enter');
+    // Open download modal (by keyboard on a phone: Playwright aims its click wrong on a panned page)
+    if (isMobile) await page.locator('#downloadBtn').press('Enter');
+    else await page.locator('#downloadBtn').click();
 
     // Wait for modal to be fully visible
     const downloadModal = page.locator('#downloadModal');
@@ -544,7 +545,7 @@ test.describe('Pattern with Context Visual Selection', () => {
     expect(download.suggestedFilename()).toMatch(/motif-pattern-surroundings-.*\.png/);
   });
 
-  test('should download with form context values for large patterns', async ({ page }) => {
+  test('should download with form context values for large patterns', async ({ page, isMobile }) => {
     // Paint something first
     const canvas = page.locator('#editCanvas');
     await canvas.click({ position: { x: 50, y: 50 } });
@@ -555,8 +556,9 @@ test.describe('Pattern with Context Visual Selection', () => {
     await widthDisplay.fill('60');
     await widthDisplay.press('Enter');
 
-    // Open download modal (by keyboard: on a panned phone page Playwright aims its click wrong)
-    await page.locator('#downloadBtn').press('Enter');
+    // Open download modal (by keyboard on a phone: Playwright aims its click wrong on a panned page)
+    if (isMobile) await page.locator('#downloadBtn').press('Enter');
+    else await page.locator('#downloadBtn').click();
 
     // Wait for modal to be fully visible
     const downloadModal = page.locator('#downloadModal');

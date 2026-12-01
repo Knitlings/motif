@@ -81,11 +81,12 @@ let hasInteracted = false;
 // Mirror drawing (see core/mirror.js)
 let mirrorOn = false;
 let mirrorAxis = null; // Where the line is; null until the mirror is first turned on
-// How far the pattern has shifted on the chart through resizing. Undo entries record it, so
+// How far the pattern has shifted on the chart, by resizing or importing. Undo entries record it, so
 // the line follows the stitches through undo and redo, and is otherwise left where it is
 let patternShift = 0;
 let initialCellState = null; // Tracks the cell state when stroke began
 let canvasUpdateScheduled = false; // Flag for requestAnimationFrame
+const strokeCells = new Map(); // Cells a mirrored stroke has been to ('row,col'), and whether it erased there
 let lastPaintedCell = { row: -1, col: -1 }; // Track last painted cell to avoid redundant updates
 
 // Palette state
@@ -138,7 +139,23 @@ function getState() {
 /** The pattern moved sideways on the chart: the mirror's line goes with it */
 function shiftPattern(shift) {
     patternShift += shift;
-    if (mirrorAxis !== null) mirrorAxis = clampAxis(mirrorAxis + 2 * shift, gridWidth);
+    if (mirrorAxis !== null) mirrorAxis += 2 * shift;
+}
+
+/**
+ * Where the mirror's line is on the chart. A resize can take away the stitches it was on: it
+ * waits at the edge, and mirrorAxis remembers its place for when they come back.
+ */
+function lineAxis() {
+    return clampAxis(mirrorAxis, gridWidth);
+}
+
+/**
+ * Another pattern takes this one's place: the mirror's line goes to its middle. Counted as a
+ * shift (perhaps of half a stitch), so that undo brings the line back.
+ */
+function centreLineOn(newWidth) {
+    shiftPattern((centreAxis(newWidth) - (mirrorAxis ?? centreAxis(gridWidth))) / 2);
 }
 
 /** Another pattern was loaded: the mirror's line goes to its middle */
@@ -253,7 +270,7 @@ function updateCanvas() {
         const layout = CanvasManager.update(gridWidth, gridHeight, aspectRatio, previewRepeatX, previewRepeatY,
                             grid, patternColors, backgroundColor,
                             { surroundings: visualContextSelectionActive ? contextSelection : null,
-                              mirrorPosition: mirrorOn ? axisPosition(mirrorAxis, gridWidth) : null });
+                              mirrorPosition: mirrorOn ? axisPosition(lineAxis(), gridWidth) : null });
         applyPlateLayout(layout);
         placePickerFrame(layout.surroundingsArea);
         syncMirrorControls();
@@ -660,12 +677,15 @@ function paintCell(row, col, isShiftKey, useInitialState = false) {
         if (!useInitialState && row === lastPaintedCell.row && col === lastPaintedCell.col) {
             return false;
         }
-        const mirroredCol = mirrorOn ? mirrorColumn(col, mirrorAxis, gridWidth) : null;
-        // The last cell's mirror image is painted already. Without this, erasing across the
-        // line would paint again what it had just erased.
-        if (mirroredCol !== null && !useInitialState &&
-            row === lastPaintedCell.row && mirroredCol === lastPaintedCell.col) {
-            return false;
+        const mirroredCol = mirrorOn ? mirrorColumn(col, lineAxis(), gridWidth) : null;
+        // A mirrored stroke that crosses the line comes to its own mirror images. It leaves them
+        // alone, or erasing would paint back what it had just erased, unless Shift has changed.
+        const erasing = Boolean(isShiftKey || isBackgroundActive);
+        if (useInitialState) strokeCells.clear();
+        if (mirroredCol !== null) {
+            if (strokeCells.get(`${row},${col}`) === erasing) return false;
+            strokeCells.set(`${row},${col}`, erasing);
+            strokeCells.set(`${row},${mirroredCol}`, erasing);
         }
 
         const cellValue = grid[row][col];
@@ -760,9 +780,9 @@ document.getElementById('undoBtn').onclick = () => {
 
         if (repeatReduced) {
             showPreviewToast(`Preview reduced to max for ${gridWidth}×${gridHeight} pattern (${maxRepeat}×${maxRepeat})`);
-            saveToLocalStorage();
         }
 
+        saveToLocalStorage();
         renderKey();
         updateCanvas();
         updatePreviewRepeatStatus();
@@ -806,9 +826,9 @@ document.getElementById('redoBtn').onclick = () => {
 
         if (repeatReduced) {
             showPreviewToast(`Preview reduced to max for ${gridWidth}×${gridHeight} pattern (${maxRepeat}×${maxRepeat})`);
-            saveToLocalStorage();
         }
 
+        saveToLocalStorage();
         renderKey();
         updateCanvas();
         updatePreviewRepeatStatus();
@@ -841,19 +861,19 @@ const mirrorCentreBtn = document.getElementById('mirrorCentreBtn');
 function syncMirrorControls() {
     mirrorToggle.checked = mirrorOn;
     mirrorGrip.hidden = !mirrorOn;
-    mirrorCentreBtn.hidden = !mirrorOn || mirrorAxis === centreAxis(gridWidth);
+    mirrorCentreBtn.hidden = !mirrorOn || lineAxis() === centreAxis(gridWidth);
     if (!mirrorOn) return;
-    mirrorGrip.style.left = `${axisPosition(mirrorAxis, gridWidth) * 100}%`;
+    mirrorGrip.style.left = `${axisPosition(lineAxis(), gridWidth) * 100}%`;
     mirrorGrip.setAttribute('aria-valuemax', String(clampAxis(Infinity, gridWidth)));
-    mirrorGrip.setAttribute('aria-valuenow', String(mirrorAxis));
-    mirrorGrip.setAttribute('aria-valuetext', describeAxis(mirrorAxis, gridWidth));
+    mirrorGrip.setAttribute('aria-valuenow', String(lineAxis()));
+    mirrorGrip.setAttribute('aria-valuetext', describeAxis(lineAxis(), gridWidth));
 }
 
-function moveMirrorAxis(axis) {
+function moveMirrorAxis(axis, redraw = updateCanvas) {
     const next = clampAxis(axis, gridWidth);
-    if (next === mirrorAxis) return;
+    if (next === lineAxis()) return;
     mirrorAxis = next;
-    updateCanvas();
+    redraw();
 }
 
 mirrorToggle.addEventListener('change', () => {
@@ -882,7 +902,7 @@ mirrorGrip.addEventListener('pointermove', (e) => {
     if (!mirrorGrip.hasPointerCapture(e.pointerId)) return;
     const rect = document.getElementById('editCanvas').getBoundingClientRect();
     const x = e.clientX - Number(mirrorGrip.dataset.hold) - rect.left;
-    moveMirrorAxis(axisAt(x / rect.width, gridWidth));
+    moveMirrorAxis(axisAt(x / rect.width, gridWidth), scheduleCanvasUpdate);
 });
 
 mirrorGrip.addEventListener('lostpointercapture', () => saveToLocalStorage());
@@ -891,10 +911,10 @@ mirrorGrip.addEventListener('keydown', (e) => {
     // Modified keys belong to the browser and the screen reader
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const target = {
-        ArrowLeft: mirrorAxis - 1,
-        ArrowDown: mirrorAxis - 1,
-        ArrowRight: mirrorAxis + 1,
-        ArrowUp: mirrorAxis + 1,
+        ArrowLeft: lineAxis() - 1,
+        ArrowDown: lineAxis() - 1,
+        ArrowRight: lineAxis() + 1,
+        ArrowUp: lineAxis() + 1,
         Home: 0,
         End: Infinity
     }[e.key];
@@ -1557,11 +1577,11 @@ document.getElementById('navbarImportJsonInput').onchange = (e) => {
                     return;
                 }
 
+                centreLineOn(importedData.gridWidth);
                 gridWidth = importedData.gridWidth;
                 gridHeight = importedData.gridHeight;
                 aspectRatio = importedData.aspectRatio;
                 grid = importedData.grid;
-                resetMirrorAxis();
                 backgroundColor = importedData.backgroundColor;
                 patternColors = importedData.patternColors;
 
@@ -1714,8 +1734,8 @@ if (savedState) {
     grid = savedState.grid || [];
     hasInteracted = savedState.hasInteracted || false;
     mirrorOn = savedState.mirrorOn === true;
-    if (Number.isInteger(savedState.mirrorAxis)) {
-        mirrorAxis = clampAxis(savedState.mirrorAxis, gridWidth);
+    if (Number.isSafeInteger(savedState.mirrorAxis)) {
+        mirrorAxis = savedState.mirrorAxis;
     } else {
         resetMirrorAxis();
     }
