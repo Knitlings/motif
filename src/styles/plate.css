@@ -393,6 +393,74 @@
     cursor: default;
 }
 
+/* Mirror drawing: under the chart's caption, above the key */
+.mirror-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 421px;
+    max-width: 100%;
+}
+
+.mirror-toggle {
+    width: fit-content;
+    min-height: 30px;
+}
+
+/* The mirror line's grip, under the chart clear of its edge grip. It covers the stitch number there */
+.mirror-grip {
+    position: absolute;
+    z-index: 11;
+    top: calc(100% + 8px);
+    width: 22px;
+    height: 18px;
+    margin-left: -11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    border: var(--line-rule) solid var(--ink);
+    cursor: ew-resize;
+    touch-action: none;
+    user-select: none;
+}
+
+.mirror-grip[hidden] {
+    display: none;
+}
+
+.mirror-grip::before {
+    content: "";
+    width: 3px;
+    height: 8px;
+    border: solid var(--ink);
+    border-width: 0 1px;
+}
+
+.mirror-grip:hover {
+    background: var(--ground);
+}
+
+@media (pointer: coarse) {
+    .mirror-grip {
+        top: calc(100% + 13px);
+    }
+
+    /* The grip looks the same; a 44 x 30 touch area reaches to the caption */
+    .mirror-grip::after {
+        content: "";
+        position: absolute;
+        inset: -2px -12px -10px;
+    }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+    .mirror-toggle {
+        min-height: 44px;
+        font-size: 15px;
+    }
+}
+
 /* ============================================
    TOOLTIP
    ============================================ */

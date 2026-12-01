@@ -97,7 +97,7 @@ export function createEmptyGrid(width, height) {
  * @param {number} params.gridHeight - Current grid height
  * @param {number} params.newWidth - Target grid width
  * @param {number} params.newHeight - Target grid height
- * @returns {{grid: number[][], width: number, height: number}|false} New grid data or false if resize would crop content
+ * @returns {{grid: number[][], width: number, height: number, shiftX: number}|false} New grid data, and how far the content moved sideways, or false if resize would crop content
  */
 export function resizeGrid(params) {
     const { grid, gridWidth, gridHeight, newWidth, newHeight } = params;
@@ -151,7 +151,8 @@ export function resizeGrid(params) {
     return {
         grid: newGrid,
         width: newWidth,
-        height: newHeight
+        height: newHeight,
+        shiftX
     };
 }
 
@@ -163,7 +164,7 @@ export function resizeGrid(params) {
  * @param {number} params.gridHeight - Current grid height
  * @param {string} params.direction - Edge to resize ('top', 'right', 'bottom', 'left')
  * @param {number} params.delta - Amount to change size (positive or negative)
- * @returns {{grid: number[][], width: number, height: number}|null} New grid data or null if blocked/no change
+ * @returns {{grid: number[][], width: number, height: number, shiftX: number}|null} New grid data, and how far the content moved sideways, or null if blocked/no change
  */
 export function resizeGridFromEdge(params) {
     const { grid, gridWidth, gridHeight, direction, delta } = params;
@@ -260,6 +261,7 @@ export function resizeGridFromEdge(params) {
     return {
         grid: newGrid,
         width: newWidth,
-        height: newHeight
+        height: newHeight,
+        shiftX: direction === 'left' ? newWidth - gridWidth : 0
     };
 }

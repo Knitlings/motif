@@ -1,0 +1,205 @@
+import { test, expect } from '@playwright/test';
+
+/** The saved pattern's rows, as text: '10001/00000/...' */
+async function pattern(page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('motif_pattern_state')).grid
+    .map(row => row.join('')).join('/'));
+}
+
+async function setSize(page, width, height) {
+  for (const [id, value] of [['#gridWidthDisplay', width], ['#gridHeightDisplay', height]]) {
+    await page.locator(id).fill(String(value));
+    await page.locator(id).press('Enter');
+  }
+}
+
+/** The middle of a square, in the canvas's own pixels */
+async function square(page, row, col, width, height) {
+  const box = await page.locator('#editCanvas').boundingBox();
+  return { x: (col + 0.5) * box.width / width, y: (row + 0.5) * box.height / height };
+}
+
+async function paint(page, row, col, options = {}) {
+  await page.locator('#editCanvas').click({ position: await square(page, row, col, 6, 2), ...options });
+}
+
+/** Drag the mouse along a row */
+async function drag(page, row, cols) {
+  const canvas = page.locator('#editCanvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const box = await canvas.boundingBox();
+  for (const [i, col] of cols.entries()) {
+    const at = await square(page, row, col, 6, 2);
+    await page.mouse.move(box.x + at.x, box.y + at.y);
+    if (i === 0) await page.mouse.down();
+  }
+  await page.mouse.up();
+}
+
+test.describe('Mirror drawing', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('#key .key-swatch');
+    await setSize(page, 6, 2);
+  });
+
+  const toggle = (page) => page.getByRole('checkbox', { name: 'Mirror left and right' });
+  const line = (page) => page.getByRole('slider', { name: 'Mirror line' });
+  const grip = (page, side) => page.getByRole('button', { name: `Add or remove stitches on the ${side}` });
+
+  test('mirrors only while it is on, and keeps what it made', async ({ page }) => {
+    await paint(page, 1, 0);
+    await toggle(page).check();
+    await paint(page, 0, 1);
+    expect(await pattern(page)).toBe('010010/100000');
+    await toggle(page).uncheck();
+    await expect(line(page)).toBeHidden();
+    await paint(page, 1, 1);
+    expect(await pattern(page)).toBe('010010/110000');
+  });
+
+  test('a mirrored stroke is one step to undo', async ({ page }) => {
+    await toggle(page).check();
+    await paint(page, 0, 1);
+    await page.locator('#undoBtn').click();
+    await expect(page.locator('#undoBtn')).toBeEnabled(); // the resize in beforeEach
+    await paint(page, 1, 0);
+    expect(await pattern(page)).toBe('000000/100001');
+  });
+
+  test('moves its line with the arrow keys, and mirrors nothing off the chart', async ({ page }) => {
+    await toggle(page).check();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 3 and 4');
+    await line(page).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 4');
+    await paint(page, 0, 1);
+    await paint(page, 1, 5);
+    await paint(page, 1, 2);
+    expect(await pattern(page)).toBe('010100/001001');
+    await line(page).focus();
+    await page.keyboard.press('Home');
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 6');
+    await page.keyboard.press('End');
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 1');
+  });
+
+  test('moves its line by dragging', async ({ page }) => {
+    await toggle(page).check();
+    await line(page).scrollIntoViewIfNeeded();
+    const chart = await page.locator('#editCanvas').boundingBox();
+    const box = await line(page).boundingBox();
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 20, y);
+    await page.mouse.move(chart.x + chart.width / 6, y);
+    await page.mouse.up();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 5 and 6');
+    await page.mouse.move(chart.x + chart.width * 0.9, y);
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 5 and 6');
+    await paint(page, 0, 0);
+    expect(await pattern(page)).toBe('110000/000000');
+  });
+
+  test('moves its line by touch', async ({ page, browserName, isMobile }) => {
+    test.skip(browserName !== 'chromium' || !isMobile, 'Touch emulation is Chromium-only here');
+    await toggle(page).check();
+    await line(page).scrollIntoViewIfNeeded();
+    const chart = await page.locator('#editCanvas').boundingBox();
+    const box = await line(page).boundingBox();
+    const y = box.y + box.height / 2;
+    const touch = await page.context().newCDPSession(page);
+    const send = (type, x) => touch.send('Input.dispatchTouchEvent',
+      { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+    const from = box.x + box.width / 2;
+    const to = chart.x + chart.width / 6;
+    await send('touchStart', from);
+    for (let i = 1; i <= 5; i++) await send('touchMove', from + (to - from) * i / 5);
+    await send('touchEnd');
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 5 and 6');
+  });
+
+  test('keeps its line on the same stitches through resizing and undo', async ({ page }) => {
+    await toggle(page).check();
+    await paint(page, 0, 1);
+    // Numbered from the right: stitches added on the left leave the numbers alone
+    await grip(page, 'left').press('ArrowLeft');
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 3 and 4');
+    await grip(page, 'right').press('ArrowRight');
+    await grip(page, 'right').press('ArrowRight');
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 5 and 6');
+    for (let i = 0; i < 3; i++) await page.locator('#undoBtn').click();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 3 and 4');
+    await page.locator('#redoBtn').click();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 3 and 4');
+    await setSize(page, 11, 2);
+    expect(await pattern(page)).toMatch(/^0*10010*\/0*$/);
+    const row = (await pattern(page)).split('/')[0];
+    const right = row.length - row.indexOf('1');
+    await expect(line(page)).toHaveAttribute('aria-valuetext', `Between stitches ${right - 2} and ${right - 1}`);
+  });
+
+  test('undoing a stroke leaves a moved line where it is', async ({ page }) => {
+    await toggle(page).check();
+    await paint(page, 0, 1);
+    await line(page).press('ArrowLeft');
+    await page.locator('#undoBtn').click();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 4');
+  });
+
+  test('Centre the line shows once the line is elsewhere', async ({ page }) => {
+    const centre = page.getByRole('button', { name: 'Centre the line' });
+    await toggle(page).check();
+    await expect(centre).toBeHidden();
+    await line(page).press('ArrowRight');
+    await centre.click();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 3 and 4');
+    await expect(line(page)).toBeFocused();
+    await expect(centre).toBeHidden();
+  });
+
+  test('remembers its line when off and after a reload', async ({ page }) => {
+    await toggle(page).check();
+    await line(page).press('ArrowLeft');
+    await toggle(page).uncheck();
+    await page.reload();
+    await page.waitForSelector('#key .key-swatch');
+    await expect(toggle(page)).not.toBeChecked();
+    await toggle(page).check();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 4');
+  });
+
+  test('a damaged saved line goes to the middle', async ({ page }) => {
+    await toggle(page).check();
+    for (const bad of ['<b>', 1.5, null]) {
+      await page.evaluate((value) => {
+        const state = JSON.parse(localStorage.getItem('motif_pattern_state'));
+        localStorage.setItem('motif_pattern_state', JSON.stringify({ ...state, mirrorAxis: value }));
+      }, bad);
+      await page.reload();
+      await page.waitForSelector('#key .key-swatch');
+      await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 3 and 4');
+    }
+  });
+
+  test('leaves the shortcuts working when the checkbox has focus', async ({ page }) => {
+    await toggle(page).focus();
+    await page.keyboard.press('Space');
+    await expect(toggle(page)).toBeChecked();
+    await paint(page, 0, 1);
+    await toggle(page).focus();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+    await expect(page.locator('#redoBtn')).toBeEnabled();
+  });
+
+  test('a stroke can cross the line, painting or erasing', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'A drag scrolls on a touch screen');
+    await toggle(page).check();
+    await drag(page, 0, [1, 2, 3, 4]);
+    expect(await pattern(page)).toBe('011110/000000');
+    await paint(page, 1, 2);
+    await drag(page, 1, [2, 3]);
+    expect(await pattern(page)).toBe('011110/000000');
+  });
+});

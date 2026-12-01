@@ -91,6 +91,8 @@ activeColorIndex     // number - Currently selected color (0-19)
 aspectRatio          // number - Height/width ratio (stored inverted)
 cellWidth            // number - Pixel width of cells
 cellHeight           // number - Pixel height of cells
+mirrorOn             // boolean - Mirror drawing
+mirrorAxis           // number|null - The mirror's line: a column plus the one it mirrors to
 previewRepeatX       // number - Horizontal tile repeats (1-10)
 previewRepeatY       // number - Vertical tile repeats (1-10)
 ```

@@ -8,6 +8,7 @@ import { StorageManager } from './managers/storage.js';
 import { HistoryManager } from './managers/history.js';
 import { CanvasManager } from './managers/canvas.js';
 import { createEmptyGrid, resizeGrid, resizeGridFromEdge } from './core/grid.js';
+import { centreAxis, clampAxis, mirrorColumn, axisPosition, axisAt, describeAxis } from './core/mirror.js';
 import { exportSvg, exportPng, exportPreviewSvg, exportPreviewPng, exportPatternWithContextSvg, exportPatternWithContextPng, exportJson, importJson, downloadFile, sanitizeGrid } from './core/export.js';
 import { generateShareUrl, parseShareUrl, copyToClipboard, validateShareData } from './utils/sharing.js';
 import {
@@ -76,6 +77,13 @@ let previewRepeatY = CONFIG.DEFAULT_PREVIEW_REPEAT;
 let grid = [];
 let isDrawing = false;
 let hasInteracted = false;
+
+// Mirror drawing (see core/mirror.js)
+let mirrorOn = false;
+let mirrorAxis = null; // Where the line is; null until the mirror is first turned on
+// How far the pattern has shifted on the chart through resizing. Undo entries record it, so
+// the line follows the stitches through undo and redo, and is otherwise left where it is
+let patternShift = 0;
 let initialCellState = null; // Tracks the cell state when stroke began
 let canvasUpdateScheduled = false; // Flag for requestAnimationFrame
 let lastPaintedCell = { row: -1, col: -1 }; // Track last painted cell to avoid redundant updates
@@ -121,8 +129,21 @@ function getState() {
         previewRepeatY,
         hasInteracted,
         activePaletteId,
-        customPalette
+        customPalette,
+        mirrorOn,
+        mirrorAxis
     };
+}
+
+/** The pattern moved sideways on the chart: the mirror's line goes with it */
+function shiftPattern(shift) {
+    patternShift += shift;
+    if (mirrorAxis !== null) mirrorAxis = clampAxis(mirrorAxis + 2 * shift, gridWidth);
+}
+
+/** Another pattern was loaded: the mirror's line goes to its middle */
+function resetMirrorAxis() {
+    mirrorAxis = mirrorOn ? centreAxis(gridWidth) : null;
 }
 
 /**
@@ -210,7 +231,8 @@ function saveToHistory() {
         gridWidth: gridWidth,
         gridHeight: gridHeight,
         colors: patternColors,
-        backgroundColor: backgroundColor
+        backgroundColor: backgroundColor,
+        patternShift
     });
     updateButtons();
     saveToLocalStorage();
@@ -230,9 +252,11 @@ function updateCanvas() {
     try {
         const layout = CanvasManager.update(gridWidth, gridHeight, aspectRatio, previewRepeatX, previewRepeatY,
                             grid, patternColors, backgroundColor,
-                            { surroundings: visualContextSelectionActive ? contextSelection : null });
+                            { surroundings: visualContextSelectionActive ? contextSelection : null,
+                              mirrorPosition: mirrorOn ? axisPosition(mirrorAxis, gridWidth) : null });
         applyPlateLayout(layout);
         placePickerFrame(layout.surroundingsArea);
+        syncMirrorControls();
         updateButtons();
     } catch (error) {
         handleCanvasError(error, 'update canvas');
@@ -548,6 +572,7 @@ function applyGridResize(newWidth, newHeight) {
     grid = result.grid;
     gridWidth = result.width;
     gridHeight = result.height;
+    shiftPattern(result.shiftX);
 
     // Check if preview repeats need to be reduced due to larger pattern
     const maxRepeat = getMaxPreviewRepeat(gridWidth, gridHeight);
@@ -594,6 +619,7 @@ function applyGridResizeFromEdge(direction, delta) {
     grid = result.grid;
     gridWidth = result.width;
     gridHeight = result.height;
+    shiftPattern(result.shiftX);
 
     const inlineWidthDisplay = document.getElementById('gridWidthDisplay');
     const inlineHeightDisplay = document.getElementById('gridHeightDisplay');
@@ -634,6 +660,13 @@ function paintCell(row, col, isShiftKey, useInitialState = false) {
         if (!useInitialState && row === lastPaintedCell.row && col === lastPaintedCell.col) {
             return false;
         }
+        const mirroredCol = mirrorOn ? mirrorColumn(col, mirrorAxis, gridWidth) : null;
+        // The last cell's mirror image is painted already. Without this, erasing across the
+        // line would paint again what it had just erased.
+        if (mirroredCol !== null && !useInitialState &&
+            row === lastPaintedCell.row && mirroredCol === lastPaintedCell.col) {
+            return false;
+        }
 
         const cellValue = grid[row][col];
         const activeColorValue = activePatternIndex + 1;
@@ -658,6 +691,11 @@ function paintCell(row, col, isShiftKey, useInitialState = false) {
             }
         } else {
             grid[row][col] = activeColorValue;
+            cellChanged = true;
+        }
+
+        if (mirroredCol !== null && grid[row][mirroredCol] !== grid[row][col]) {
+            grid[row][mirroredCol] = grid[row][col];
             cellChanged = true;
         }
 
@@ -692,6 +730,7 @@ document.getElementById('undoBtn').onclick = () => {
         grid = state.grid;
         gridWidth = state.gridWidth;
         gridHeight = state.gridHeight;
+        shiftPattern((state.patternShift ?? 0) - patternShift);
         patternColors = state.colors;
         backgroundColor = state.backgroundColor;
 
@@ -737,6 +776,7 @@ document.getElementById('redoBtn').onclick = () => {
         grid = state.grid;
         gridWidth = state.gridWidth;
         gridHeight = state.gridHeight;
+        shiftPattern((state.patternShift ?? 0) - patternShift);
         patternColors = state.colors;
         backgroundColor = state.backgroundColor;
 
@@ -792,6 +832,77 @@ document.getElementById('clearBtn').onclick = () => {
     );
 };
 
+
+// Mirror drawing: the checkbox, the line's grip under the chart, and Centre the line
+const mirrorToggle = document.getElementById('mirrorToggle');
+const mirrorGrip = document.getElementById('mirrorGrip');
+const mirrorCentreBtn = document.getElementById('mirrorCentreBtn');
+
+function syncMirrorControls() {
+    mirrorToggle.checked = mirrorOn;
+    mirrorGrip.hidden = !mirrorOn;
+    mirrorCentreBtn.hidden = !mirrorOn || mirrorAxis === centreAxis(gridWidth);
+    if (!mirrorOn) return;
+    mirrorGrip.style.left = `${axisPosition(mirrorAxis, gridWidth) * 100}%`;
+    mirrorGrip.setAttribute('aria-valuemax', String(clampAxis(Infinity, gridWidth)));
+    mirrorGrip.setAttribute('aria-valuenow', String(mirrorAxis));
+    mirrorGrip.setAttribute('aria-valuetext', describeAxis(mirrorAxis, gridWidth));
+}
+
+function moveMirrorAxis(axis) {
+    const next = clampAxis(axis, gridWidth);
+    if (next === mirrorAxis) return;
+    mirrorAxis = next;
+    updateCanvas();
+}
+
+mirrorToggle.addEventListener('change', () => {
+    mirrorOn = mirrorToggle.checked;
+    if (mirrorOn && mirrorAxis === null) mirrorAxis = centreAxis(gridWidth);
+    saveToLocalStorage();
+    updateCanvas();
+});
+
+mirrorCentreBtn.addEventListener('click', () => {
+    moveMirrorAxis(centreAxis(gridWidth));
+    saveToLocalStorage();
+    mirrorGrip.focus(); // The button has gone
+    announceToScreenReader('Mirror line centred');
+});
+
+mirrorGrip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    mirrorGrip.setPointerCapture(e.pointerId);
+    // Held where it was taken, rather than jumping its middle to the pointer
+    const rect = mirrorGrip.getBoundingClientRect();
+    mirrorGrip.dataset.hold = String(e.clientX - rect.left - rect.width / 2);
+});
+
+mirrorGrip.addEventListener('pointermove', (e) => {
+    if (!mirrorGrip.hasPointerCapture(e.pointerId)) return;
+    const rect = document.getElementById('editCanvas').getBoundingClientRect();
+    const x = e.clientX - Number(mirrorGrip.dataset.hold) - rect.left;
+    moveMirrorAxis(axisAt(x / rect.width, gridWidth));
+});
+
+mirrorGrip.addEventListener('lostpointercapture', () => saveToLocalStorage());
+
+mirrorGrip.addEventListener('keydown', (e) => {
+    // Modified keys belong to the browser and the screen reader
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const target = {
+        ArrowLeft: mirrorAxis - 1,
+        ArrowDown: mirrorAxis - 1,
+        ArrowRight: mirrorAxis + 1,
+        ArrowUp: mirrorAxis + 1,
+        Home: 0,
+        End: Infinity
+    }[e.key];
+    if (target === undefined) return;
+    e.preventDefault();
+    moveMirrorAxis(target);
+    saveToLocalStorage();
+});
 
 // Share modal controls
 const shareModal = document.getElementById('shareModal');
@@ -1450,6 +1561,7 @@ document.getElementById('navbarImportJsonInput').onchange = (e) => {
                 gridHeight = importedData.gridHeight;
                 aspectRatio = importedData.aspectRatio;
                 grid = importedData.grid;
+                resetMirrorAxis();
                 backgroundColor = importedData.backgroundColor;
                 patternColors = importedData.patternColors;
 
@@ -1601,6 +1713,12 @@ if (savedState) {
     activePatternIndex = savedState.activePatternIndex || 0;
     grid = savedState.grid || [];
     hasInteracted = savedState.hasInteracted || false;
+    mirrorOn = savedState.mirrorOn === true;
+    if (Number.isInteger(savedState.mirrorAxis)) {
+        mirrorAxis = clampAxis(savedState.mirrorAxis, gridWidth);
+    } else {
+        resetMirrorAxis();
+    }
     activePaletteId = savedState.activePaletteId || CONFIG.DEFAULT_ACTIVE_PALETTE;
     customPalette = savedState.customPalette || null;
 
@@ -1700,6 +1818,7 @@ if (!shareUrlResult.success) {
             }
 
             hasInteracted = true; // Mark as interacted since pattern was loaded
+            resetMirrorAxis();
         }
     } catch (error) {
         console.error('Failed to load shared pattern:', error);
@@ -2380,6 +2499,8 @@ window.addEventListener('hashchange', () => {
             gridHeight = importedData.gridHeight;
             aspectRatio = importedData.aspectRatio;
             grid = importedData.grid;
+            patternShift = 0;
+            resetMirrorAxis();
             backgroundColor = importedData.backgroundColor;
             patternColors = importedData.patternColors;
             activePatternIndex = 0;

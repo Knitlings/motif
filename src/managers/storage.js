@@ -30,7 +30,9 @@ export const StorageManager = {
                 previewRepeatY: state.previewRepeatY,
                 hasInteracted: state.hasInteracted,
                 activePaletteId: state.activePaletteId,
-                customPalette: state.customPalette
+                customPalette: state.customPalette,
+                mirrorOn: state.mirrorOn,
+                mirrorAxis: state.mirrorAxis
             };
             localStorage.setItem(this.STORAGE_KEY, JSON.stringify(dataToSave));
         } catch (e) {

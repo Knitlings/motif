@@ -442,8 +442,8 @@ test.describe('Pattern with Context Visual Selection', () => {
     await widthDisplay.fill('60');
     await widthDisplay.press('Enter');
 
-    // Open download modal
-    await page.locator('#downloadBtn').click();
+    // Open download modal (by keyboard: on a panned phone page Playwright aims its click wrong)
+    await page.locator('#downloadBtn').press('Enter');
 
     // Wait for modal to be fully visible
     const downloadModal = page.locator('#downloadModal');
@@ -555,8 +555,8 @@ test.describe('Pattern with Context Visual Selection', () => {
     await widthDisplay.fill('60');
     await widthDisplay.press('Enter');
 
-    // Open download modal
-    await page.locator('#downloadBtn').click();
+    // Open download modal (by keyboard: on a panned phone page Playwright aims its click wrong)
+    await page.locator('#downloadBtn').press('Enter');
 
     // Wait for modal to be fully visible
     const downloadModal = page.locator('#downloadModal');

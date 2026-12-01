@@ -199,11 +199,12 @@ export const CanvasManager = {
      * @param {Object} [options]
      * @param {{left: number, right: number, top: number, bottom: number}|null} [options.surroundings]
      *   - Surrounding stitches being chosen on a 3 x 3 preview (replaces the one-repeat outline)
+     * @param {number|null} [options.mirrorPosition] - The mirror's line, as a fraction of the chart's width
      * @returns {{stacked: boolean, wide: boolean, previewWidth: number, outlined: boolean, cellWidth: number, cellHeight: number,
      *   stitchNumberEvery: number, rowNumberEvery: number}} The layout chosen
      */
     update(gridWidth, gridHeight, aspectRatio, previewRepeatX, previewRepeatY, grid, patternColors, backgroundColor, options = {}) {
-        const { surroundings = null } = options;
+        const { surroundings = null, mirrorPosition = null } = options;
         // Calculate viewport constraints - adjust for mobile vs desktop
         // Use cached dimensions if available for consistency
         const currentWidth = window.innerWidth;
@@ -282,6 +283,7 @@ export const CanvasManager = {
 
         // Draw both canvases
         this.drawEdit(gridWidth, gridHeight, cellSize.width, cellSize.height, grid, patternColors, backgroundColor);
+        if (mirrorPosition !== null) this.drawMirrorAxis(mirrorPosition);
         this.drawPreview(gridWidth, gridHeight, previewCellWidth, previewCellHeight,
                         previewRepeatX, previewRepeatY, grid, patternColors, backgroundColor);
 
@@ -416,6 +418,27 @@ export const CanvasManager = {
             ctx.stroke();
             ctx.restore();
         }
+    },
+
+    /**
+     * Mark the mirror's axis on the chart: a dashed ink line on a paper line, so it reads on
+     * any colour
+     */
+    drawMirrorAxis(position) {
+        const ctx = this.editCtx;
+        const x = Math.round(this.editCanvas.width * position);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, this.editCanvas.height);
+        ctx.lineWidth = CONFIG.MIRROR_AXIS_WIDTH + 2;
+        ctx.strokeStyle = CONFIG.REPEAT_OUTLINE_HALO;
+        ctx.stroke();
+        ctx.lineWidth = CONFIG.MIRROR_AXIS_WIDTH;
+        ctx.strokeStyle = CONFIG.REPEAT_OUTLINE_COLOR;
+        ctx.setLineDash(CONFIG.MIRROR_AXIS_DASH);
+        ctx.stroke();
+        ctx.restore();
     },
 
     /**
