@@ -43,9 +43,11 @@ test.describe('Mirror drawing', () => {
     await setSize(page, 6, 2);
   });
 
-  const toggle = (page) => page.getByRole('checkbox', { name: 'Mirror left and right' });
-  const line = (page) => page.getByRole('slider', { name: 'Mirror line' });
+  const toggle = (page) => page.getByRole('group', { name: 'Mirror' }).getByRole('checkbox', { name: 'left and right' });
+  const line = (page) => page.getByRole('slider', { name: 'Left and right mirror line' });
   const grip = (page, side) => page.getByRole('button', { name: `Add or remove stitches on the ${side}` });
+  const rowsToggle = (page) => page.getByRole('checkbox', { name: 'up and down' });
+  const rowsLine = (page) => page.getByRole('slider', { name: 'Up and down mirror line' });
 
   test('mirrors only while it is on, and keeps what it made', async ({ page }) => {
     await paint(page, 1, 0);
@@ -279,6 +281,75 @@ test.describe('Mirror drawing', () => {
       await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 16');
     });
   }
+
+  test('mirrors up and down, and to four squares with both on', async ({ page }) => {
+    await rowsToggle(page).check();
+    await expect(line(page)).toBeHidden();
+    await paint(page, 0, 1);
+    expect(await pattern(page)).toBe('010000/010000');
+    await toggle(page).check();
+    await paint(page, 0, 0);
+    expect(await pattern(page)).toBe('110001/110001');
+    await rowsToggle(page).uncheck();
+    await expect(rowsLine(page)).toBeHidden();
+    await paint(page, 1, 2);
+    expect(await pattern(page)).toBe('110001/111101');
+  });
+
+  test('moves the up and down line with the keys, rows numbered from the bottom', async ({ page }) => {
+    await rowsToggle(page).check();
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuetext', 'Between rows 1 and 2');
+    await rowsLine(page).press('ArrowUp');
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuetext', 'On row 2');
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuenow', '2');
+    await paint(page, 0, 1);
+    await paint(page, 1, 2);
+    expect(await pattern(page)).toBe('010000/001000');
+    await rowsLine(page).press('Home');
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuetext', 'On row 1');
+    await rowsLine(page).press('End');
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuetext', 'On row 2');
+  });
+
+  test('moves the up and down line by dragging', async ({ page }) => {
+    await rowsToggle(page).check();
+    await rowsLine(page).scrollIntoViewIfNeeded();
+    const chart = await page.locator('#editCanvas').boundingBox();
+    const box = await rowsLine(page).boundingBox();
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, chart.y + chart.height / 4);
+    await page.mouse.up();
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuetext', 'On row 2');
+  });
+
+  test('keeps the up and down line on its rows through resizing from the top, and undo', async ({ page }) => {
+    await rowsToggle(page).check();
+    await rowsLine(page).press('ArrowUp');
+    const top = page.getByRole('button', { name: 'Add or remove rows at the top' });
+    await top.press('ArrowUp');
+    await expect(page.locator('#gridHeightDisplay')).toHaveValue('3');
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuetext', 'On row 2');
+    await page.locator('#undoBtn').click();
+    await expect(page.locator('#gridHeightDisplay')).toHaveValue('2');
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuetext', 'On row 2');
+  });
+
+  test('Centre the lines centres both, and both are remembered after a reload', async ({ page }) => {
+    await toggle(page).check();
+    await rowsToggle(page).check();
+    await line(page).press('ArrowLeft');
+    await rowsLine(page).press('ArrowDown');
+    await page.reload();
+    await page.waitForSelector('#key .key-swatch');
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'On stitch 4');
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuetext', 'On row 1');
+    await page.getByRole('button', { name: 'Centre the lines' }).click();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Between stitches 3 and 4');
+    await expect(rowsLine(page)).toHaveAttribute('aria-valuetext', 'Between rows 1 and 2');
+    await expect(line(page)).toBeFocused();
+  });
 
   test('undo and redo are saved', async ({ page }) => {
     await paint(page, 0, 1);

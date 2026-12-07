@@ -32,7 +32,9 @@ export const StorageManager = {
                 activePaletteId: state.activePaletteId,
                 customPalette: state.customPalette,
                 mirrorOn: state.mirrorOn,
-                mirrorAxis: state.mirrorAxis
+                mirrorAxis: state.mirrorAxis,
+                mirrorRowsOn: state.mirrorRowsOn,
+                mirrorRowAxis: state.mirrorRowAxis
             };
             localStorage.setItem(this.STORAGE_KEY, JSON.stringify(dataToSave));
         } catch (e) {

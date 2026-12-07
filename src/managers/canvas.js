@@ -199,12 +199,13 @@ export const CanvasManager = {
      * @param {Object} [options]
      * @param {{left: number, right: number, top: number, bottom: number}|null} [options.surroundings]
      *   - Surrounding stitches being chosen on a 3 x 3 preview (replaces the one-repeat outline)
-     * @param {number|null} [options.mirrorPosition] - The mirror's line, as a fraction of the chart's width
+     * @param {{x: number|null, y: number|null}} [options.mirrorPositions] - The mirrors' lines, as fractions
+     *   of the chart's width (left and right) and height (up and down); null for a mirror that is off
      * @returns {{stacked: boolean, wide: boolean, previewWidth: number, outlined: boolean, cellWidth: number, cellHeight: number,
      *   stitchNumberEvery: number, rowNumberEvery: number}} The layout chosen
      */
     update(gridWidth, gridHeight, aspectRatio, previewRepeatX, previewRepeatY, grid, patternColors, backgroundColor, options = {}) {
-        const { surroundings = null, mirrorPosition = null } = options;
+        const { surroundings = null, mirrorPositions = { x: null, y: null } } = options;
         // Calculate viewport constraints - adjust for mobile vs desktop
         // Use cached dimensions if available for consistency
         const currentWidth = window.innerWidth;
@@ -283,7 +284,8 @@ export const CanvasManager = {
 
         // Draw both canvases
         this.drawEdit(gridWidth, gridHeight, cellSize.width, cellSize.height, grid, patternColors, backgroundColor);
-        if (mirrorPosition !== null) this.drawMirrorAxis(mirrorPosition);
+        if (mirrorPositions.x !== null) this.drawMirrorAxis(mirrorPositions.x, 'x');
+        if (mirrorPositions.y !== null) this.drawMirrorAxis(mirrorPositions.y, 'y');
         this.drawPreview(gridWidth, gridHeight, previewCellWidth, previewCellHeight,
                         previewRepeatX, previewRepeatY, grid, patternColors, backgroundColor);
 
@@ -421,16 +423,25 @@ export const CanvasManager = {
     },
 
     /**
-     * Mark the mirror's axis on the chart: a dashed ink line on a paper line, so it reads on
+     * Mark a mirror's axis on the chart: a dashed ink line on a paper line, so it reads on
      * any colour
+     * @param {number} position - As a fraction of the chart's width, or of its height
+     * @param {'x'|'y'} along - 'x' for an upright line (left and right), 'y' for one across
      */
-    drawMirrorAxis(position) {
+    drawMirrorAxis(position, along) {
         const ctx = this.editCtx;
-        const x = Math.round(this.editCanvas.width * position);
+        const { width, height } = this.editCanvas;
         ctx.save();
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, this.editCanvas.height);
+        if (along === 'x') {
+            const x = Math.round(width * position);
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, height);
+        } else {
+            const y = Math.round(height * position);
+            ctx.moveTo(0, y);
+            ctx.lineTo(width, y);
+        }
         ctx.lineWidth = CONFIG.MIRROR_AXIS_WIDTH + 2;
         ctx.strokeStyle = CONFIG.REPEAT_OUTLINE_HALO;
         ctx.stroke();

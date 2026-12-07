@@ -393,13 +393,23 @@
     cursor: default;
 }
 
-/* Mirror drawing: under the chart's caption, above the key */
+/* Mirror drawing: under the chart's caption, above the key. Centre the line goes under the
+   checkboxes when there is no room beside them */
 .mirror-line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    column-gap: var(--space-4);
     width: 421px;
     max-width: 100%;
+}
+
+.mirror-choices {
+    display: flex;
+    align-items: center;
+    column-gap: var(--space-4);
+    font: var(--text-ui);
 }
 
 .mirror-toggle {
@@ -407,22 +417,38 @@
     min-height: 30px;
 }
 
-/* The mirror line's grip, under the chart clear of its edge grip. It covers the stitch number there */
+#mirrorCentreBtn {
+    margin-left: auto;
+}
+
+/* A line's grip, beside the chart clear of its edge grips: under it for left and right, at its
+   side for up and down. It covers the stitch or row number there */
 .mirror-grip {
     position: absolute;
     z-index: 11;
-    top: calc(100% + 8px);
-    width: 22px;
-    height: 18px;
-    margin-left: -11px;
     display: flex;
     align-items: center;
     justify-content: center;
     background: var(--surface);
     border: var(--line-rule) solid var(--ink);
-    cursor: ew-resize;
     touch-action: none;
     user-select: none;
+}
+
+.mirror-grip-stitches {
+    top: calc(100% + 8px);
+    width: 22px;
+    height: 18px;
+    margin-left: -11px;
+    cursor: ew-resize;
+}
+
+.mirror-grip-rows {
+    left: calc(100% + 8px);
+    width: 18px;
+    height: 22px;
+    margin-top: -11px;
+    cursor: ns-resize;
 }
 
 .mirror-grip[hidden] {
@@ -431,10 +457,19 @@
 
 .mirror-grip::before {
     content: "";
+    border: solid var(--ink);
+}
+
+.mirror-grip-stitches::before {
     width: 3px;
     height: 8px;
-    border: solid var(--ink);
     border-width: 0 1px;
+}
+
+.mirror-grip-rows::before {
+    width: 8px;
+    height: 3px;
+    border-width: 1px 0;
 }
 
 .mirror-grip:hover {
@@ -442,19 +477,36 @@
 }
 
 @media (pointer: coarse) {
-    .mirror-grip {
+    .mirror-grip-stitches {
         top: calc(100% + 13px);
     }
 
-    /* The grip looks the same; a 44 x 30 touch area reaches to the caption */
+    .mirror-grip-rows {
+        left: calc(100% + 13px);
+    }
+
+    /* The grip looks the same; its touch area reaches to the caption (44 x 30), or past the
+       row numbers into the plate's margin (30 x 46) */
     .mirror-grip::after {
         content: "";
         position: absolute;
+    }
+
+    .mirror-grip-stitches::after {
         inset: -2px -12px -10px;
+    }
+
+    .mirror-grip-rows::after {
+        inset: -12px -10px -12px -2px;
     }
 }
 
 @media (pointer: coarse), (max-width: 600px) {
+    .mirror-choices {
+        column-gap: var(--space-3);
+        font-size: 15px;
+    }
+
     .mirror-toggle {
         min-height: 44px;
         font-size: 15px;

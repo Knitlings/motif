@@ -73,7 +73,8 @@
                             <button type="button" class="edge-grip edge-grip-right resize-handle" data-direction="right" aria-label="Add or remove stitches on the right" aria-describedby="gripHelp" aria-keyshortcuts="ArrowRight ArrowLeft"></button>
                             <button type="button" class="edge-grip edge-grip-bottom resize-handle" data-direction="bottom" aria-label="Add or remove rows at the bottom" aria-describedby="gripHelp" aria-keyshortcuts="ArrowDown ArrowUp"></button>
                             <button type="button" class="edge-grip edge-grip-left resize-handle" data-direction="left" aria-label="Add or remove stitches on the left" aria-describedby="gripHelp" aria-keyshortcuts="ArrowLeft ArrowRight"></button>
-                            <div class="mirror-grip" id="mirrorGrip" role="slider" tabindex="0" aria-label="Mirror line" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-describedby="gripHelp" hidden></div>
+                            <div class="mirror-grip mirror-grip-stitches" id="mirrorGrip" role="slider" tabindex="0" aria-label="Left and right mirror line" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-describedby="gripHelp" hidden></div>
+                            <div class="mirror-grip mirror-grip-rows" id="mirrorRowsGrip" role="slider" tabindex="0" aria-label="Up and down mirror line" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-describedby="gripHelp" hidden></div>
                         </div>
                         <div class="chart-row-numbers" id="chartRowNumbers" aria-hidden="true"></div>
                         <div class="chart-stitch-numbers" id="chartStitchNumbers" aria-hidden="true"></div>
@@ -104,7 +105,11 @@
             </div>
 
             <div class="mirror-line">
-                <label class="choice mirror-toggle"><input type="checkbox" class="choice-input" id="mirrorToggle" autocomplete="off"> Mirror left and right</label>
+                <div class="mirror-choices" role="group" aria-labelledby="mirrorLabel">
+                    <span id="mirrorLabel">Mirror</span>
+                    <label class="choice mirror-toggle"><input type="checkbox" class="choice-input" id="mirrorToggle" autocomplete="off"> left and right</label>
+                    <label class="choice mirror-toggle"><input type="checkbox" class="choice-input" id="mirrorRowsToggle" autocomplete="off"> up and down</label>
+                </div>
                 <button type="button" class="word-button" id="mirrorCentreBtn" hidden>Centre the line</button>
             </div>
 

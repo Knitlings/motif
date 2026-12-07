@@ -9,7 +9,7 @@
   ## [Unreleased]
 
   ### Added
-  - "Mirror left and right" under the pattern mirrors what you draw across a line that you can move
+  - "Mirror" under the pattern mirrors what you draw left and right, up and down, or both, across lines that you can move
 
   ## [2.0.2] - 2026-11-16
 
