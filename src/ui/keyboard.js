@@ -5,6 +5,15 @@
 import { Utils } from '../utils.js';
 
 /**
+ * Whether keys typed here belong to the control. A checkbox only takes Space, so shortcuts
+ * keep working after one is clicked.
+ */
+function isTyping(target) {
+    if (target.tagName === 'INPUT') return target.type !== 'checkbox';
+    return target.tagName === 'TEXTAREA' || target.isContentEditable;
+}
+
+/**
  * Setup keyboard shortcuts for the application
  * @param {Object} deps - Dependencies object
  * @param {Function} deps.getPatternColors - Function to get pattern colors
@@ -26,7 +35,7 @@ export function setupKeyboardShortcuts(deps) {
     // Track shift key state for visual feedback (background color becomes "active")
     document.addEventListener('keydown', (e) => {
         // Don't activate background color mode when typing in input fields
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) {
+        if (isTyping(e.target)) {
             return;
         }
         if (e.key === 'Shift' && setShiftKeyState) {
@@ -42,7 +51,7 @@ export function setupKeyboardShortcuts(deps) {
 
     document.addEventListener('keydown', (e) => {
         // Ignore keyboard shortcuts when typing in inputs
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) {
+        if (isTyping(e.target)) {
             return;
         }
 

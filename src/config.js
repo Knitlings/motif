@@ -70,6 +70,8 @@ export const CONFIG = {
     REPEAT_OUTLINE_WIDTH: 2.6,       // line-heavy
     REPEAT_OUTLINE_COLOR: '#1a1a18', // ink
     REPEAT_OUTLINE_HALO: '#ffffff',  // surface
+    MIRROR_AXIS_WIDTH: 1.6,          // line-figure
+    MIRROR_AXIS_DASH: [6, 4],
     PLATE_PADDING_NARROW: 16,        // Tablet and phone side padding
 
     // Phone layout (matches the max-width: 600px rules in the styles)

@@ -8,6 +8,9 @@
 
   ## [Unreleased]
 
+  ### Added
+  - "Mirror" under the pattern mirrors what you draw left and right, up and down, or both, across lines that you can move
+
   ## [2.0.2] - 2026-11-16
 
   ### Added
