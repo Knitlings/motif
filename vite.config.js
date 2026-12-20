@@ -17,9 +17,9 @@ export default defineConfig({
     target: 'es2015',
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
-        about: resolve(__dirname, 'about.html'),
-        help: resolve(__dirname, 'help.html'),
+        main: resolve(import.meta.dirname, 'index.html'),
+        about: resolve(import.meta.dirname, 'about.html'),
+        help: resolve(import.meta.dirname, 'help.html'),
       },
       output: {
         // Organize build output
